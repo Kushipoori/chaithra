@@ -21,8 +21,9 @@ h1{font:600 clamp(30px,6.4vw,54px)/1.35 'Noto Serif Kannada',Georgia,serif;margi
 .row{display:flex;gap:20px;margin-top:clamp(24px,5vh,44px)}
 button{font:800 21px/1.3 'Baloo Tamma 2',system-ui,sans-serif;height:56px;width:124px;border:0;border-radius:28px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 button:focus-visible{outline:3px solid #fff;outline-offset:4px}
-#yes{background:#fff4ea;color:#a50f35;box-shadow:0 5px 0 #6d0a2a;transition:scale .25s}
-#yes:active{translate:0 3px}
+#yes{background:#fff4ea;color:#a50f35;box-shadow:0 5px 0 #6d0a2a;translate:var(--x,0px) 0;transition:scale .25s,translate .25s}
+#q,#say{transition:translate .25s}
+#yes:active{translate:var(--x,0px) 3px}
 #slot{width:124px;height:56px}
 #no{position:relative;z-index:5;background:#6d0a2a;color:#fff4ea;touch-action:none;transition:transform .2s cubic-bezier(.2,.9,.3,1.2)}
 #say{min-height:1.5em;margin:clamp(20px,4vh,34px) 0 0}
@@ -97,9 +98,36 @@ button:focus-visible{outline:3px solid #fff;outline-offset:4px}
     const s = slot.getBoundingClientRect();
     no.style.transform = pos ? `translate(${pos.x - s.left}px,${pos.y - s.top}px)` : '';
   }
+  // Yes grows a step per try until it fills the room between the words, which move apart for it
+  let k = 1, dx = 0, dy = 0;
+  function grow() {
+    const max = Math.max(1.5, Math.min(5, (innerWidth - 40) / yes.offsetWidth, 1 + (q.offsetTop - 12) * 2 / yes.offsetHeight));
+    k = Math.min(1 + tries * .35, max);
+    dx = (innerWidth / 2 - yes.offsetLeft - yes.offsetWidth / 2) * (k - 1) / (max - 1);
+    dy = Math.max(0, Math.min((k - 1) * yes.offsetHeight / 2, q.offsetTop - 12));
+    yes.style.scale = k;
+    yes.style.setProperty('--x', dx + 'px');
+    q.style.translate = `0 ${-dy}px`;
+    say.style.translate = `0 ${dy}px`;
+  }
+  // where a part will settle once it has finished moving
+  const at = (el, x, y, z) => {
+    const w = el.offsetWidth * z, h = el.offsetHeight * z;
+    const left = el.offsetLeft + el.offsetWidth / 2 + x - w / 2, top = el.offsetTop + el.offsetHeight / 2 + y - h / 2;
+    return { left, top, right: left + w, bottom: top + h };
+  };
   function dodge(px, py) {
+    const now = Date.now();
+    if (now - last > 350) {
+      last = now;
+      say.textContent = lines[tries++ % lines.length];
+      grow();
+    }
+    move(px, py);
+  }
+  function move(px, py) {
     const b = box(), W = innerWidth, H = innerHeight, m = 14;
-    const y = yes.getBoundingClientRect(), t = q.getBoundingClientRect(), p = say.getBoundingClientRect();
+    const y = at(yes, dx, 0, k), t = at(q, 0, -dy, 1), p = at(say, 0, dy, 1);
     let best = null, top = -1;
     for (let i = 0; i < 60; i++) {
       const c = { x: m + Math.random() * (W - b.w - 2 * m), y: m + Math.random() * (H - b.h - 2 * m), w: b.w, h: b.h };
@@ -110,12 +138,6 @@ button:focus-visible{outline:3px solid #fff;outline-offset:4px}
     }
     if (best) pos = best;
     place();
-    const now = Date.now();
-    if (now - last > 350) {
-      last = now;
-      say.textContent = lines[tries++ % lines.length];
-      yes.style.scale = Math.min(1 + tries * .06, 1.5);
-    }
   }
 
   // laptop: runs before the cursor arrives
@@ -131,10 +153,15 @@ button:focus-visible{outline:3px solid #fff;outline-offset:4px}
       dodge(e.clientX || b.x + b.w / 2, e.clientY || b.y + b.h / 2);
     }, { passive: false });
 
-  addEventListener('resize', () => { pos = null; place(); });
+  addEventListener('resize', () => {
+    if (root.classList.contains('yes')) return;
+    pos = null;
+    if (tries) { grow(); move(innerWidth / 2, 0); } else place();
+  });
 
   yes.addEventListener('click', () => {
     root.classList.add('yes');
+    q.style.translate = say.style.translate = '';
     q.textContent = 'ನಾನೂ ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ, ಚೈತ್ರಾ';
     say.textContent = 'ನನಗೆ ಗೊತ್ತಿತ್ತು. ಎಂದೆಂದಿಗೂ, ಸದಾಕಾಲ.';
     const cols = ['#ffd9b8', '#ff8f7d', '#fff4ea', '#e0193f'];
@@ -147,7 +174,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:4px}
   $('again').addEventListener('click', () => {
     root.classList.remove('yes');
     q.textContent = ask; say.textContent = ''; air.innerHTML = '';
-    tries = 0; pos = null; yes.style.scale = ''; place();
+    tries = 0; pos = null; grow(); place();
   });
 }
 </script>
